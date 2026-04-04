@@ -133,14 +133,6 @@ typedef struct {
     uint16_t head;          /**< Read position */
 } mbus_master_buffer_t;
 
-/* ── Receive buffer (for frame verification) ───────────────────────── */
-
-typedef struct {
-    char   *data;           /**< Pointer to firmware-owned buffer */
-    size_t  size;           /**< Buffer capacity */
-    size_t  len;            /**< Valid data length */
-} mbus_master_recv_t;
-
 /* ── Master protocol state ─────────────────────────────────────────── */
 
 typedef struct {
@@ -153,8 +145,8 @@ typedef struct {
     mbus_master_address_mode_t  address_mode;       /**< Addressing mode */
     mbus_master_buffer_t        receive_buffer;     /**< RX data buffer (pointer to firmware memory) */
     mbus_master_mode_t          mode;               /**< Current operation mode */
-    volatile mbus_master_state_t state;             /**< Protocol state machine */
-    mbus_master_sub_state_t     sub_state;          /**< Sub-state for frame parsing */
+    volatile mbus_master_state_t     state;          /**< Protocol state machine */
+    volatile mbus_master_sub_state_t sub_state;     /**< Sub-state for frame parsing */
 
     /* Parser internal state (moved from static vars to eliminate BSS) */
     uint32_t                    _parser_msg_len;    /**< Frame length counter */

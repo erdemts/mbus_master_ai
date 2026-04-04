@@ -16,6 +16,8 @@ void mbus_master_reset_ctx(mbus_lib_t *ctx) {
     }
     ctx->master.receive_buffer.tail = 0;
     ctx->master.receive_buffer.head = 0;
+    ctx->master._parser_msg_len = 0;
+    ctx->master._parser_checksum = 0;
     ctx->master.error.all = 0;
     ctx->master.state = MBUS_MASTER_STATE_IDLE;
     ctx->master.sub_state = MBUS_MASTER_SUB_STATE_IDLE;
@@ -74,13 +76,10 @@ unsigned int mbus_master_bcd_to_dec(unsigned int bcd) {
 void mbus_master_add_as_char_to_buffer(mbus_master_buffer_t *buf, uint8_t byte) {
     static const char hex[] = "0123456789ABCDEF";
     if (buf == NULL || buf->data == NULL) return;
+    if (buf->tail + 2 > buf->size - 1) return; /* 2 nibble yazacak yer yoksa hiç yazma */
 
-    if (buf->tail < buf->size - 1) {
-        buf->data[buf->tail++] = (uint8_t)hex[byte >> 4];
-    }
-    if (buf->tail < buf->size - 1) {
-        buf->data[buf->tail++] = (uint8_t)hex[byte & 0x0F];
-    }
+    buf->data[buf->tail++] = (uint8_t)hex[byte >> 4];
+    buf->data[buf->tail++] = (uint8_t)hex[byte & 0x0F];
 }
 
 void mbus_master_hex_array_to_string(const mbus_master_buffer_t *buf,

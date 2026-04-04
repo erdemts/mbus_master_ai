@@ -2,13 +2,16 @@
  * @file        mbus_master_int.c
  * @brief       M-Bus frame parser — internal protocol processing
  * @author      Erdem Tayfun Salman
- * @version     v2.0.0
+ * @version     v2.0.1
  * @copyright   Copyright (c) 2025-2026, Inno Technology. All Rights Reserved.
  */
 #include "mbus_master/mbus_master.h"
 
 /* Internal helper — declared in mbus_master_utils.c */
 extern void mbus_master_add_as_char_to_buffer(mbus_master_buffer_t *buf, uint8_t byte);
+
+/* Minimum hex-char count to contain the ID field (bytes 0..10 → 22 hex chars) */
+#define MBUS_MIN_TAIL_FOR_ID    22u
 
 void mbus_master_process(mbus_lib_t *ctx, const void *data, size_t data_len) {
     const uint8_t *d = (const uint8_t *)data;
@@ -81,7 +84,15 @@ void mbus_master_process(mbus_lib_t *ctx, const void *data, size_t data_len) {
                     }
 
                     if (ctx->master.address_mode == MBUS_MASTER_SECONDARY_ADDRESS_MODE) {
-                        /* Verify slave ID from response */
+                        /* Bounds check: ID field requires at least 22 hex chars in buffer */
+                        if (ctx->master.receive_buffer.data == NULL ||
+                            ctx->master.receive_buffer.tail < MBUS_MIN_TAIL_FOR_ID) {
+                            ctx->master.sub_state = MBUS_MASTER_SUB_STATE_WAIT_FIRST_START;
+                            ctx->master.error.invalid_slave_id = 1;
+                            break;
+                        }
+
+                        /* Verify slave ID from response (hex ASCII buffer positions 14-21) */
                         uint32_t rid = 0;
                         uint8_t *bd = ctx->master.receive_buffer.data;
                         rid  = (uint32_t)(bd[20] - '0') << 28;
