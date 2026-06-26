@@ -177,7 +177,7 @@ uint32_t mbus_master_is_idle(const mbus_lib_t *ctx) {
     return (ctx->master.state == MBUS_MASTER_STATE_IDLE) ? 1 : 0;
 }
 
-/* TODO: implement NT750 GET/SET command protocol */
+/* NT750 GET command protocol — TODO (not yet needed by gateway) */
 #if MBUS_MASTER_CFG_NT750_ENABLED
 mbus_master_res_t mbus_master_get(mbus_lib_t *ctx, mbus_t *nt750,
                                    nt750_cmd_t cmd) {
@@ -185,9 +185,54 @@ mbus_master_res_t mbus_master_get(mbus_lib_t *ctx, mbus_t *nt750,
     return MBUS_MASTER_ERR;
 }
 
+/**
+ * @brief   Execute an NT750/converter SET command (secondary addressing mode).
+ *          Builds the command frame, transmits it over the M-Bus master UART
+ *          and waits for the single-character ACK (0xE5) from the device.
+ * @note    Currently implements NT750_SET_MBUS_PWR (M-Bus power on/off). The
+ *          frame is network-layer addressed (A=0xFD); the converter's secondary
+ *          address, manufacturer, password and power status are taken from
+ *          *nt750 (populated by the nt750_set_mbus_power_status wrapper).
+ * @return  MBUS_MASTER_OK on 0xE5 ACK, MBUS_MASTER_ERR_E5_NOT_RECEIVED on timeout.
+ */
 mbus_master_res_t mbus_master_set(mbus_lib_t *ctx, mbus_t *nt750,
                                    nt750_cmd_t cmd) {
-    (void)ctx; (void)nt750; (void)cmd;
-    return MBUS_MASTER_ERR;
+    if (ctx == NULL || nt750 == NULL || !ctx->flags.initialized) {
+        return MBUS_MASTER_ERR_NOT_INITIALIZED;
+    }
+
+    const mbus_master_port_t *port = ctx->config->port;
+    uint8_t frame_buf[64];
+    size_t  frame_len = 0u;
+
+    switch (cmd) {
+    case NT750_SET_MBUS_PWR:
+        mbus_set_mbus_power(nt750, frame_buf, sizeof(frame_buf), &frame_len);
+        break;
+    default:
+        return MBUS_MASTER_ERR;             /* unsupported set command */
+    }
+
+    if (frame_len == 0u || frame_len > sizeof(frame_buf)) {
+        return MBUS_MASTER_ERR;
+    }
+
+    /* Send the SND_UD frame, then wait for the single-char ACK (0xE5). */
+    mbus_master_reset_ctx(ctx);
+    ctx->master.address_mode = MBUS_MASTER_SECONDARY_ADDRESS_MODE;
+    ctx->master.state        = MBUS_MASTER_STATE_WAIT_E5;
+
+    port->send(frame_buf, frame_len);
+
+    uint32_t start = port->get_tick_ms();
+    while ((port->get_tick_ms() - start) < MBUS_MASTER_CFG_ACK_TIMEOUT) {
+        if (ctx->master.state == MBUS_MASTER_STATE_E5_RECEIVED) {
+            return MBUS_MASTER_OK;
+        }
+        port->delay_ms(10);
+    }
+
+    ctx->master.error.ack_timeout = 1u;
+    return MBUS_MASTER_ERR_E5_NOT_RECEIVED;
 }
 #endif
