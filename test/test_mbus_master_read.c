@@ -10,6 +10,9 @@ typedef struct {
     uint8_t rx_data[64];
     uint32_t tick_ms;
     uint8_t wait_for_select_ack;
+    const uint8_t *response_prelude;
+    size_t response_prelude_len;
+    uint8_t prelude_resynced;
     unsigned int send_count;
     unsigned int select_count;
     unsigned int read_count;
@@ -33,6 +36,36 @@ static const uint8_t s_meter_response[] = {
     0x8Cu, 0x16u
 };
 
+static const char s_meter_response_hex[] = "6807076808FD72715420308C16";
+
+static const uint8_t s_bad_second_len[] = {
+    0x68u, 0x07u, 0x06u
+};
+
+static const uint8_t s_bad_second_start[] = {
+    0x68u, 0x07u, 0x07u, 0x67u
+};
+
+static const uint8_t s_bad_checksum[] = {
+    0x68u, 0x07u, 0x07u, 0x68u,
+    0x08u, 0xFDu, 0x72u,
+    0x71u, 0x54u, 0x20u, 0x30u,
+    0x00u
+};
+
+static const uint8_t s_bad_stop[] = {
+    0x68u, 0x07u, 0x07u, 0x68u,
+    0x08u, 0xFDu, 0x72u,
+    0x71u, 0x54u, 0x20u, 0x30u,
+    0x8Cu, 0x00u
+};
+
+/* Structurally complete but too short to contain the secondary ID field. */
+static const uint8_t s_undersized_frame[] = {
+    0x68u, 0x03u, 0x03u, 0x68u,
+    0x08u, 0xFDu, 0x72u, 0x77u, 0x16u
+};
+
 static size_t test_send(const void *data, size_t len) {
     const uint8_t *bytes = (const uint8_t *)data;
     fixture_t *f = s_fixture;
@@ -49,6 +82,18 @@ static size_t test_send(const void *data, size_t len) {
     } else if (len == sizeof(s_read_request) &&
                memcmp(bytes, s_read_request, sizeof(s_read_request)) == 0) {
         ++f->read_count;
+        if (f->response_prelude != NULL && f->response_prelude_len > 0u) {
+            (void)mbus_master_input_process(&f->ctx,
+                                            f->response_prelude,
+                                            f->response_prelude_len);
+            f->prelude_resynced =
+                (uint8_t)(f->ctx.master.sub_state == MBUS_MASTER_SUB_STATE_WAIT_FIRST_START &&
+                          f->ctx.master.receive_buffer.head == 0u &&
+                          f->ctx.master.receive_buffer.tail == 0u &&
+                          f->ctx.master.receive_buffer.data[0] == 0u &&
+                          f->ctx.master._parser_msg_len == 0u &&
+                          f->ctx.master._parser_checksum == 0u);
+        }
         (void)mbus_master_input_process(&f->ctx,
                                         s_meter_response,
                                         sizeof(s_meter_response));
@@ -76,7 +121,11 @@ static const mbus_master_port_t s_port = {
     .get_tick_ms = test_get_tick_ms,
 };
 
-static int run_read_case(uint8_t read_type, uint8_t wait_for_select_ack) {
+static int run_read_case(const char *name,
+                         uint8_t read_type,
+                         uint8_t wait_for_select_ack,
+                         const uint8_t *response_prelude,
+                         size_t response_prelude_len) {
     fixture_t fixture;
     const mbus_master_config_t config = {
         .buf = {
@@ -90,10 +139,12 @@ static int run_read_case(uint8_t read_type, uint8_t wait_for_select_ack) {
 
     memset(&fixture, 0, sizeof(fixture));
     fixture.wait_for_select_ack = wait_for_select_ack;
+    fixture.response_prelude = response_prelude;
+    fixture.response_prelude_len = response_prelude_len;
     s_fixture = &fixture;
 
     if (mbus_master_init(&fixture.ctx, &config) != MBUS_MASTER_OK) {
-        fprintf(stderr, "init failed\n");
+        fprintf(stderr, "%s: init failed\n", name);
         return 1;
     }
 
@@ -103,7 +154,8 @@ static int run_read_case(uint8_t read_type, uint8_t wait_for_select_ack) {
 
     if (result != MBUS_MASTER_OK) {
         fprintf(stderr,
-                "read_type=%u result=%d state=%d sub_state=%d tail=%u\n",
+                "%s: read_type=%u result=%d state=%d sub_state=%d tail=%u\n",
+                name,
                 (unsigned int)read_type,
                 (int)result,
                 (int)fixture.ctx.master.state,
@@ -113,19 +165,40 @@ static int run_read_case(uint8_t read_type, uint8_t wait_for_select_ack) {
     }
     if (fixture.select_count != 1u || fixture.read_count != 1u) {
         fprintf(stderr,
-                "read_type=%u unexpected TX sequence select=%u read=%u total=%u\n",
+                "%s: read_type=%u unexpected TX sequence select=%u read=%u total=%u\n",
+                name,
                 (unsigned int)read_type,
                 fixture.select_count,
                 fixture.read_count,
                 fixture.send_count);
         return 1;
     }
+    if (response_prelude != NULL && fixture.prelude_resynced == 0u) {
+        fprintf(stderr, "%s: rejected frame accumulator was not reset immediately\n", name);
+        return 1;
+    }
+    if (fixture.ctx.master.error.all != 0u) {
+        fprintf(stderr, "%s: recovered read retained error bits=0x%08X\n",
+                name, (unsigned int)fixture.ctx.master.error.all);
+        return 1;
+    }
     if (fixture.ctx.master.receive_buffer.tail !=
         (uint16_t)(sizeof(s_meter_response) * 2u)) {
         fprintf(stderr,
-                "read_type=%u frame length mismatch tail=%u\n",
+                "%s: read_type=%u frame length mismatch tail=%u\n",
+                name,
                 (unsigned int)read_type,
                 (unsigned int)fixture.ctx.master.receive_buffer.tail);
+        return 1;
+    }
+    if (memcmp(fixture.ctx.master.receive_buffer.data,
+               s_meter_response_hex,
+               sizeof(s_meter_response_hex) - 1u) != 0) {
+        fprintf(stderr, "%s: recovered buffer does not contain only the valid frame\n", name);
+        return 1;
+    }
+    if (fixture.ctx.master.receive_buffer.data[sizeof(s_meter_response_hex) - 1u] != 0u) {
+        fprintf(stderr, "%s: recovered frame is not null-terminated\n", name);
         return 1;
     }
 
@@ -136,14 +209,25 @@ int main(void) {
     int failed = 0;
 
     /* read_type bit 0: 0=wait for SELECT E5, 1=do not wait for SELECT E5. */
-    failed += run_read_case(0u, 1u);
-    failed += run_read_case(1u, 0u);
+    failed += run_read_case("wait-ack", 0u, 1u, NULL, 0u);
+    failed += run_read_case("no-ack", 1u, 0u, NULL, 0u);
+
+    failed += run_read_case("resync-second-length", 0u, 1u,
+                            s_bad_second_len, sizeof(s_bad_second_len));
+    failed += run_read_case("resync-second-start", 0u, 1u,
+                            s_bad_second_start, sizeof(s_bad_second_start));
+    failed += run_read_case("resync-checksum", 0u, 1u,
+                            s_bad_checksum, sizeof(s_bad_checksum));
+    failed += run_read_case("resync-stop", 0u, 1u,
+                            s_bad_stop, sizeof(s_bad_stop));
+    failed += run_read_case("resync-undersized", 0u, 1u,
+                            s_undersized_frame, sizeof(s_undersized_frame));
 
     if (failed != 0) {
         fprintf(stderr, "%d M-Bus read regression case(s) failed\n", failed);
         return 1;
     }
 
-    puts("2/2 M-Bus read regression cases passed");
+    puts("7/7 M-Bus read regression cases passed");
     return 0;
 }

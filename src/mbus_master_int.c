@@ -2,7 +2,7 @@
  * @file        mbus_master_int.c
  * @brief       M-Bus frame parser — internal protocol processing
  * @author      Erdem Tayfun Salman
- * @version     v2.0.1
+ * @version     v2.0.2
  * @copyright   Copyright (c) 2025-2026, Inno Technology. All Rights Reserved.
  */
 #include "mbus_master/mbus_master.h"
@@ -12,6 +12,20 @@ extern void mbus_master_add_as_char_to_buffer(mbus_master_buffer_t *buf, uint8_t
 
 /* Minimum hex-char count to contain the ID field (bytes 0..10 → 22 hex chars) */
 #define MBUS_MIN_TAIL_FOR_ID    22u
+
+static void mbus_master_parser_resync(mbus_lib_t *ctx) {
+    mbus_master_buffer_t *rx = &ctx->master.receive_buffer;
+
+    rx->head = 0u;
+    rx->tail = 0u;
+    if (rx->data != NULL && rx->size > 0u) {
+        rx->data[0] = 0u;
+    }
+
+    ctx->master._parser_msg_len = 0u;
+    ctx->master._parser_checksum = 0u;
+    ctx->master.sub_state = MBUS_MASTER_SUB_STATE_WAIT_FIRST_START;
+}
 
 void mbus_master_process(mbus_lib_t *ctx, const void *data, size_t data_len) {
     const uint8_t *d = (const uint8_t *)data;
@@ -28,8 +42,10 @@ void mbus_master_process(mbus_lib_t *ctx, const void *data, size_t data_len) {
         } else if (ctx->master.state == MBUS_MASTER_STATE_WAIT_SLAVE_RESPONSE) {
             switch (ctx->master.sub_state) {
             case MBUS_MASTER_SUB_STATE_WAIT_FIRST_START:
-                ctx->master._parser_checksum = 0;
                 if (ch == MBUS_START) {
+                    /* A new frame must never inherit a rejected frame's prefix. */
+                    mbus_master_parser_resync(ctx);
+                    ctx->master.error.invalid_slave_id = 0u;
                     mbus_master_add_as_char_to_buffer(&ctx->master.receive_buffer, ch);
                     ctx->master.sub_state = MBUS_MASTER_SUB_STATE_WAIT_FIRST_LEN;
                 }
@@ -46,7 +62,7 @@ void mbus_master_process(mbus_lib_t *ctx, const void *data, size_t data_len) {
                     mbus_master_add_as_char_to_buffer(&ctx->master.receive_buffer, ch);
                     ctx->master.sub_state = MBUS_MASTER_SUB_STATE_WAIT_SECOND_START;
                 } else {
-                    ctx->master.sub_state = MBUS_MASTER_SUB_STATE_WAIT_FIRST_START;
+                    mbus_master_parser_resync(ctx);
                 }
                 break;
 
@@ -56,7 +72,7 @@ void mbus_master_process(mbus_lib_t *ctx, const void *data, size_t data_len) {
                     mbus_master_add_as_char_to_buffer(&ctx->master.receive_buffer, ch);
                     ctx->master.sub_state = MBUS_MASTER_SUB_STATE_WAIT_DATA;
                 } else {
-                    ctx->master.sub_state = MBUS_MASTER_SUB_STATE_WAIT_FIRST_START;
+                    mbus_master_parser_resync(ctx);
                 }
                 break;
 
@@ -70,7 +86,7 @@ void mbus_master_process(mbus_lib_t *ctx, const void *data, size_t data_len) {
                         mbus_master_add_as_char_to_buffer(&ctx->master.receive_buffer, ch);
                         ctx->master.sub_state = MBUS_MASTER_SUB_STATE_WAIT_STOP;
                     } else {
-                        ctx->master.sub_state = MBUS_MASTER_SUB_STATE_WAIT_FIRST_START;
+                        mbus_master_parser_resync(ctx);
                     }
                 }
                 break;
@@ -87,7 +103,7 @@ void mbus_master_process(mbus_lib_t *ctx, const void *data, size_t data_len) {
                         /* Bounds check: ID field requires at least 22 hex chars in buffer */
                         if (ctx->master.receive_buffer.data == NULL ||
                             ctx->master.receive_buffer.tail < MBUS_MIN_TAIL_FOR_ID) {
-                            ctx->master.sub_state = MBUS_MASTER_SUB_STATE_WAIT_FIRST_START;
+                            mbus_master_parser_resync(ctx);
                             ctx->master.error.invalid_slave_id = 1;
                             break;
                         }
@@ -115,12 +131,12 @@ void mbus_master_process(mbus_lib_t *ctx, const void *data, size_t data_len) {
                         ctx->master.state = MBUS_MASTER_STATE_SLAVE_RESPONSE_SUCCESS;
                     }
                 } else {
-                    ctx->master.sub_state = MBUS_MASTER_SUB_STATE_WAIT_FIRST_START;
+                    mbus_master_parser_resync(ctx);
                 }
                 break;
 
             default:
-                ctx->master.sub_state = MBUS_MASTER_SUB_STATE_WAIT_FIRST_START;
+                mbus_master_parser_resync(ctx);
                 break;
             }
         }

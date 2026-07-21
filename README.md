@@ -66,6 +66,11 @@ selects whether the master waits for the selection ACK (`0xE5`).  Bit 0 set
 is a compatibility mode for non-standard devices; standard secondary
 selection uses `read_type` bit 0 clear and waits for `0xE5`.
 
+The receive parser discards the complete partial-frame accumulator after a
+second-length, second-start, checksum, stop, or undersized-frame error. A valid
+RSP_UD arriving later in the same read window is therefore parsed from a clean
+offset instead of being appended to the rejected prefix.
+
 ## Build
 
 ```bash
@@ -75,3 +80,7 @@ cmake -B build -G Ninja \
   -DCMAKE_BUILD_TYPE=Release \
   -DMBUS_MASTER_NT750=ON
 ```
+
+For a native regression run, configure with `BUILD_TESTING=ON` and run CTest.
+The suite covers ACK/no-ACK reads plus malformed-frame-to-valid-frame resync at
+the second-length, second-start, checksum, stop, and undersized-frame boundaries.
