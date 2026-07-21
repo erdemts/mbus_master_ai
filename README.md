@@ -60,6 +60,12 @@ res = mbus_master_read(&mbus);
 mbus.master.baudrate = 0;  /* 0 = use config default */
 ```
 
+`read_type` is a bit field: bits 3..2 select the SND_NKE policy, bit 1
+selects the secondary-selection control byte (`0x53`/`0x73`), and bit 0
+selects whether the master waits for the selection ACK (`0xE5`).  Bit 0 set
+is a compatibility mode for non-standard devices; standard secondary
+selection uses `read_type` bit 0 clear and waits for `0xE5`.
+
 ## Build
 
 ```bash

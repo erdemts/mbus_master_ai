@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(mbus_master VERSION 2.0.0 LANGUAGES C)
+project(mbus_master VERSION 2.0.1 LANGUAGES C)
 
 # ── Zephyr module ──────────────────────────────────────────────────────
 if(CONFIG_MBUS_MASTER)
@@ -44,4 +44,12 @@ set(MBUS_MASTER_PORT "none" CACHE STRING "Port: nuvoton, none")
 if(MBUS_MASTER_PORT STREQUAL "nuvoton")
     target_sources(mbus_master PRIVATE port/nuvoton/mbus_master_port_nuvoton.c)
     message(STATUS "mbus_master: using Nuvoton UART port")
+endif()
+
+# ── Host regression tests (standalone builds only) ────────────────────────────────
+if(CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
+    include(CTest)
+    if(BUILD_TESTING)
+        add_subdirectory(test)
+    endif()
 endif()

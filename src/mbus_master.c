@@ -108,6 +108,13 @@ mbus_master_res_t mbus_master_read(mbus_lib_t *ctx) {
     /* Send read command */
     if (ctx->master.state == MBUS_MASTER_STATE_E5_RECEIVED) {
         port->delay_ms(MBUS_MASTER_CFG_COMMAND_SEND_DELAY);
+
+        /* Arm the frame parser for both SELECT response policies.  In the
+         * normal path reception of E5 already does this, but DONT_WAIT_ACK
+         * has no receive event that can advance the parser from IDLE.  Set
+         * the sub-state before exposing WAIT_SLAVE_RESPONSE so an RX IRQ
+         * cannot consume the first 0x68 with a stale parser state. */
+        ctx->master.sub_state = MBUS_MASTER_SUB_STATE_WAIT_FIRST_START;
         ctx->master.state = MBUS_MASTER_STATE_WAIT_SLAVE_RESPONSE;
         port->send(read_slave, sizeof(read_slave));
 
