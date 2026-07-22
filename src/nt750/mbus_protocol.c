@@ -378,7 +378,7 @@ int mbus_parse(mbus_frame* frame, const void* data_buf, size_t data_size)
 
 	if (frame && data && data_size > 0)
 	{
-		//frame->next = NULL;   //TODO:gerek olmadýðý için kaldýrdým.
+		//frame->next = NULL;   //TODO:gerek olmadigi icin kaldirdim.
 
 #if MBUS_DEBUG_LOG_ENABLE
 		DBG_LOG(LOG_TRACE, "%s: Attempting to parse binary data [size = %zu]\n", "mbus_parse", data_size);
@@ -1108,14 +1108,7 @@ mbus_decode_manufacturer(unsigned char byte1, unsigned char byte2)
  * @return The BCD representation of the integer.
  */
 unsigned int dec_to_bcd(unsigned int dec) {
-	unsigned int bcd = 0;
-	int shift = 0;
-	while (dec > 0) {
-		bcd |= (dec % 10) << (shift * 4);
-		dec /= 10;
-		shift++;
-	}
-	return bcd;
+	return mbus_master_dec_to_bcd(dec);
 }
 
 unsigned int bcd_to_dec(unsigned int bcd) {

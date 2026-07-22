@@ -16,7 +16,7 @@
 
 #define MBUS_MASTER_VERSION_MAJOR   2
 #define MBUS_MASTER_VERSION_MINOR   0
-#define MBUS_MASTER_VERSION_PATCH   2
+#define MBUS_MASTER_VERSION_PATCH   3
 
 #include <stdint.h>
 #include <stddef.h>
@@ -132,6 +132,9 @@ void mbus_master_reset_ctx(mbus_lib_t *ctx);
 /* ── Utility functions ─────────────────────────────────────────────── */
 
 const char *mbus_master_result_to_str(mbus_master_res_t result);
+#define MBUS_MASTER_MAX_BCD_DECIMAL 99999999u
+mbus_master_res_t mbus_master_dec_to_bcd_checked(unsigned int dec,
+                                                 unsigned int *bcd_out);
 unsigned int mbus_master_dec_to_bcd(unsigned int dec);
 unsigned int mbus_master_bcd_to_dec(unsigned int bcd);
 void mbus_master_hex_array_to_string(const mbus_master_buffer_t *buf,
