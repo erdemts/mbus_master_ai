@@ -51,14 +51,31 @@ const char *mbus_master_result_to_str(mbus_master_res_t result) {
     }
 }
 
-unsigned int mbus_master_dec_to_bcd(unsigned int dec) {
-    unsigned int bcd = 0;
-    int shift = 0;
-    while (dec > 0) {
-        bcd |= (dec % 10) << (shift * 4);
-        dec /= 10;
-        shift++;
+mbus_master_res_t mbus_master_dec_to_bcd_checked(unsigned int dec,
+                                                 unsigned int *bcd_out) {
+    unsigned int bcd = 0u;
+    unsigned int digit_index;
+
+    if (bcd_out == NULL) {
+        return MBUS_MASTER_ERR;
     }
+    *bcd_out = 0u;
+    if (dec > MBUS_MASTER_MAX_BCD_DECIMAL) {
+        return MBUS_MASTER_ERR_INVALID_SLAVE_ID;
+    }
+
+    for (digit_index = 0u; dec > 0u && digit_index < 8u; ++digit_index) {
+        bcd |= (dec % 10u) << (digit_index * 4u);
+        dec /= 10u;
+    }
+    *bcd_out = bcd;
+    return MBUS_MASTER_OK;
+}
+
+unsigned int mbus_master_dec_to_bcd(unsigned int dec) {
+    unsigned int bcd = 0u;
+
+    (void)mbus_master_dec_to_bcd_checked(dec, &bcd);
     return bcd;
 }
 

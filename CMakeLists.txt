@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(mbus_master VERSION 2.0.2 LANGUAGES C)
+project(mbus_master VERSION 2.0.3 LANGUAGES C)
 
 # ── Zephyr module ──────────────────────────────────────────────────────
 if(CONFIG_MBUS_MASTER)
