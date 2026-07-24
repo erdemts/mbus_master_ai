@@ -324,6 +324,28 @@ extern "C" {
 	mbus_master_res_t nt750_set_mbus_power_status(mbus_lib_t* mbus_master, mbus_t* nt750, uint32_t secondary_address, uint16_t manufacturer, uint32_t password, mbus_power_status_t power_status);
 
 	/**
+	 * \brief           Set NT750 power and verify the actual state via a strict
+	 *                  secondary-select + REQ_UD2/RSP_UD read-back.
+	 * \note            This additive API does not change the legacy E5-only
+	 *                  nt750_set_mbus_power_status() behavior.
+	 * \param[in,out]   mbus_master: Initialized master context
+	 * \param[in,out]   nt750: NT750 command structure
+	 * \param[in]       secondary_address: Decimal secondary address
+	 * \param[in]       manufacturer: Expected manufacturer field
+	 * \param[in]       password: Converter password
+	 * \param[in]       power_status: Requested state (MBUS_POWER_ON/OFF)
+	 * \param[out]      readback_status: Actual state from the RSP_UD power record
+	 *
+	 * \return          MBUS_MASTER_OK only when SET ACK, response identity and
+	 *                  actual power state all match.
+	 */
+	mbus_master_res_t nt750_set_mbus_power_status_verified(
+		mbus_lib_t* mbus_master, mbus_t* nt750,
+		uint32_t secondary_address, uint16_t manufacturer,
+		uint32_t password, mbus_power_status_t power_status,
+		mbus_power_status_t* readback_status);
+
+	/**
 	 * \brief           Set the change password of the NT750 via secondary address mode
 	 * \param[in,out]   mbus_master: Pointer to mbus_master simple structure
 	 * \param[in,out]   nt750: Pointer to nt750 structure

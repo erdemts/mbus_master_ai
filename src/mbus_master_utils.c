@@ -47,6 +47,8 @@ const char *mbus_master_result_to_str(mbus_master_res_t result) {
     case MBUS_MASTER_ERR_INVALID_COMMAND:      return "INVALID_COMMAND";
     case MBUS_MASTER_ERR_NOT_INITIALIZED:      return "NOT_INITIALIZED";
     case MBUS_MASTER_ERR:                      return "ERR";
+    case MBUS_MASTER_ERR_INVALID_READBACK:     return "INVALID_READBACK";
+    case MBUS_MASTER_ERR_READBACK_MISMATCH:    return "READBACK_MISMATCH";
     default:                                   return "UNKNOWN";
     }
 }
