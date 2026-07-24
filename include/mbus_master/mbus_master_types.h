@@ -90,6 +90,8 @@ typedef enum {
     MBUS_MASTER_ERR_INVALID_COMMAND      = -4,
     MBUS_MASTER_ERR_NOT_INITIALIZED      = -5,
     MBUS_MASTER_ERR                      = -6,
+    MBUS_MASTER_ERR_INVALID_READBACK     = -7,
+    MBUS_MASTER_ERR_READBACK_MISMATCH    = -8,
 } mbus_master_res_t;
 
 typedef enum {
