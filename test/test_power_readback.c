@@ -14,6 +14,16 @@ static const char READY_FRAME[] =
     "04FF6D02000000"
     "6A16";
 
+static const char DIFE_PREFIX_FRAME[] =
+    "6830306808007204030201CE25023701000000"
+    "04FD0D01000000"
+    "02FD0C0005"
+    "02FD0E0002"
+    "820000AABB"
+    "01FD1A01"
+    "04FF6D02000000"
+    "0016";
+
 typedef struct {
     mbus_lib_t *ctx;
     uint32_t tick;
@@ -215,12 +225,71 @@ static void test_rejects_identity_and_power_record_faults(void)
            MBUS_MASTER_ERR_SLAVE_NOT_RESPONDING);
 }
 
+static void test_dife_record_preserves_original_dif_length(void)
+{
+    mbus_lib_t ctx;
+    mbus_t nt750;
+    uint8_t rx[528];
+    mbus_power_status_t actual;
+    init_fixture(&ctx, rx, sizeof(rx));
+    memset(&nt750, 0, sizeof(nt750));
+
+    /*
+     * Record before mbusPwr:
+     *   DIF=0x82 (two-byte data + DIFE follows), DIFE=0x00,
+     *   VIF=0x00, data=0xAA 0xBB.
+     * The DIFE byte must not replace the original DIF for length decoding.
+     */
+    set_response(DIFE_PREFIX_FRAME);
+    fix_checksum();
+    assert(verified_set(&ctx, &nt750, MBUS_POWER_ON, &actual) ==
+           MBUS_MASTER_OK);
+    assert(actual == MBUS_POWER_ON);
+}
+
+static void test_rejects_bounded_and_truncated_dife_records(void)
+{
+    mbus_lib_t ctx;
+    mbus_t nt750;
+    uint8_t rx[528];
+    mbus_power_status_t actual;
+    init_fixture(&ctx, rx, sizeof(rx));
+    memset(&nt750, 0, sizeof(nt750));
+
+    set_response(DIFE_PREFIX_FRAME);
+    g_fixture.response[37] = 0x80u;
+    g_fixture.response[38] = 0x80u;
+    g_fixture.response[39] = 0x80u;
+    fix_checksum();
+    assert(verified_set(&ctx, &nt750, MBUS_POWER_ON, &actual) ==
+           MBUS_MASTER_ERR_INVALID_READBACK);
+
+    init_fixture(&ctx, rx, sizeof(rx));
+    memset(&nt750, 0, sizeof(nt750));
+    set_response(DIFE_PREFIX_FRAME);
+    g_fixture.response[36] = 0x87u;
+    g_fixture.response[37] = 0x00u;
+    g_fixture.response[38] = 0x00u;
+    g_fixture.response[39] = 0xAAu;
+    g_fixture.response[40] = 0xBBu;
+    g_fixture.response_len = 43u;
+    g_fixture.response[1] = 0x25u;
+    g_fixture.response[2] = 0x25u;
+    g_fixture.response[41] = 0x00u;
+    g_fixture.response[42] = 0x16u;
+    fix_checksum();
+    assert(verified_set(&ctx, &nt750, MBUS_POWER_ON, &actual) ==
+           MBUS_MASTER_ERR_INVALID_READBACK);
+}
+
 int main(void)
 {
     test_verified_on_and_legacy_api();
     test_verified_off_and_mismatch();
     test_rejects_ack_only_transport_failures();
     test_rejects_identity_and_power_record_faults();
+    test_dife_record_preserves_original_dif_length();
+    test_rejects_bounded_and_truncated_dife_records();
     puts("power read-back contract: PASS");
     return 0;
 }

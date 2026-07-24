@@ -153,7 +153,8 @@ static mbus_master_res_t nt750_verify_power_readback(
 
 	cursor = NT750_RSP_UD_RECORD_START;
 	while (cursor < checksum_index) {
-		uint8_t dif;
+		uint8_t original_dif;
+		uint8_t current_dife;
 		uint8_t vif;
 		uint8_t vife = 0u;
 		uint8_t has_vife = 0u;
@@ -161,18 +162,19 @@ static mbus_master_res_t nt750_verify_power_readback(
 		uint8_t storage_shift = 1u;
 		size_t data_length;
 
-		if (!nt750_hex_byte(buffer, cursor++, &dif)) {
+		if (!nt750_hex_byte(buffer, cursor++, &original_dif)) {
 			return MBUS_MASTER_ERR_INVALID_READBACK;
 		}
-		if (dif == 0x2Fu) continue;
-		if ((dif & 0x0Fu) == 0x0Fu) break;
-		storage = (uint32_t)((dif >> 6u) & 1u);
-		for (uint8_t depth = 0u; (dif & 0x80u) != 0u; ++depth) {
+		if (original_dif == 0x2Fu) continue;
+		if ((original_dif & 0x0Fu) == 0x0Fu) break;
+		storage = (uint32_t)((original_dif >> 6u) & 1u);
+		current_dife = original_dif;
+		for (uint8_t depth = 0u; (current_dife & 0x80u) != 0u; ++depth) {
 			if (depth >= 3u || cursor >= checksum_index ||
-				!nt750_hex_byte(buffer, cursor++, &dif)) {
+				!nt750_hex_byte(buffer, cursor++, &current_dife)) {
 				return MBUS_MASTER_ERR_INVALID_READBACK;
 			}
-			storage |= (uint32_t)(dif & 0x0Fu) << storage_shift;
+			storage |= (uint32_t)(current_dife & 0x0Fu) << storage_shift;
 			storage_shift = (uint8_t)(storage_shift + 4u);
 		}
 		if (cursor >= checksum_index ||
@@ -193,8 +195,8 @@ static mbus_master_res_t nt750_verify_power_readback(
 				if ((current & 0x80u) == 0u) break;
 			}
 		}
-		data_length = nt750_fixed_data_length(dif);
-		if ((dif & 0x0Fu) == 0x0Du) {
+		data_length = nt750_fixed_data_length(original_dif);
+		if ((original_dif & 0x0Fu) == 0x0Du) {
 			if (cursor >= checksum_index ||
 				!nt750_hex_byte(buffer, cursor++, &value)) {
 				return MBUS_MASTER_ERR_INVALID_READBACK;

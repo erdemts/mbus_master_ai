@@ -1,8 +1,10 @@
 name: Host tests
 
 on:
-  push:
   pull_request:
+  push:
+    branches:
+      - main
 
 jobs:
   test:
@@ -15,3 +17,101 @@ jobs:
         run: cmake --build build
       - name: Test
         run: ctest --test-dir build --output-on-failure
+
+  linux-nt750:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure NT750
+        run: >-
+          cmake -S . -B build -G Ninja
+          -DBUILD_TESTING=ON
+          -DMBUS_MASTER_NT750=ON
+          -DCMAKE_BUILD_TYPE=Debug
+      - name: Build production library and read-back test
+        run: cmake --build build --target mbus_master mbus_power_readback_tests
+      - name: Verify NT750 feature and test discovery
+        run: |
+          grep -q '^MBUS_MASTER_NT750:BOOL=ON$' build/CMakeCache.txt
+          test_list="$(ctest --test-dir build -N -R '^mbus_power_readback_tests$')"
+          printf '%s\n' "$test_list"
+          grep -Eq 'Test +#[0-9]+: mbus_power_readback_tests$' <<<"$test_list"
+          grep -Eq 'Total Tests: 1$' <<<"$test_list"
+      - name: Run read-back test
+        run: >-
+          ctest --test-dir build
+          --output-on-failure
+          --no-tests=error
+          -R '^mbus_power_readback_tests$'
+
+  linux-nt750-sanitizers:
+    runs-on: ubuntu-latest
+    env:
+      ASAN_OPTIONS: detect_leaks=1:halt_on_error=1:abort_on_error=1
+      UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure NT750 with ASan and UBSan
+        run: >-
+          cmake -S . -B build-sanitized -G Ninja
+          -DBUILD_TESTING=ON
+          -DMBUS_MASTER_NT750=ON
+          -DCMAKE_BUILD_TYPE=Debug
+          -DCMAKE_C_COMPILER=clang
+          -DCMAKE_C_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer"
+          -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined"
+      - name: Build sanitized production library and read-back test
+        run: >-
+          cmake --build build-sanitized
+          --target mbus_master mbus_power_readback_tests
+      - name: Verify sanitized test discovery
+        run: |
+          grep -q '^MBUS_MASTER_NT750:BOOL=ON$' build-sanitized/CMakeCache.txt
+          test_list="$(ctest --test-dir build-sanitized -N -R '^mbus_power_readback_tests$')"
+          printf '%s\n' "$test_list"
+          grep -Eq 'Test +#[0-9]+: mbus_power_readback_tests$' <<<"$test_list"
+          grep -Eq 'Total Tests: 1$' <<<"$test_list"
+      - name: Run sanitized read-back test
+        run: >-
+          ctest --test-dir build-sanitized
+          --output-on-failure
+          --no-tests=error
+          -R '^mbus_power_readback_tests$'
+
+  windows-nt750:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure NT750 with MSVC
+        run: >-
+          cmake -S . -B build
+          -A x64
+          -DBUILD_TESTING=ON
+          -DMBUS_MASTER_NT750=ON
+      - name: Build production library and read-back test
+        run: >-
+          cmake --build build
+          --config Debug
+          --target mbus_master mbus_power_readback_tests
+      - name: Verify NT750 feature and test discovery
+        shell: pwsh
+        run: |
+          $cache = Get-Content build/CMakeCache.txt
+          if ($cache -notcontains 'MBUS_MASTER_NT750:BOOL=ON') {
+            throw 'MBUS_MASTER_NT750 is not ON'
+          }
+          $testList = ctest --test-dir build -C Debug -N -R '^mbus_power_readback_tests$' | Out-String
+          $testList
+          if ($testList -notmatch 'Test +#[0-9]+: mbus_power_readback_tests') {
+            throw 'mbus_power_readback_tests was not discovered'
+          }
+          if ($testList -notmatch 'Total Tests:\s+1') {
+            throw 'expected exactly one read-back test'
+          }
+      - name: Run read-back test
+        run: >-
+          ctest --test-dir build
+          -C Debug
+          --output-on-failure
+          --no-tests=error
+          -R '^mbus_power_readback_tests$'
