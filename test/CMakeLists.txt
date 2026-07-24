@@ -1,9 +1,18 @@
+function(mbus_test_warnings target)
+    if(MSVC)
+        # The public ABI intentionally uses an anonymous struct inside a union.
+        target_compile_options(${target} PRIVATE /W4 /WX /wd4201)
+    else()
+        target_compile_options(${target} PRIVATE -Wall -Wextra -Werror)
+    endif()
+endfunction()
+
 add_executable(mbus_master_read_tests
     test_mbus_master_read.c
 )
 
 target_link_libraries(mbus_master_read_tests PRIVATE mbus_master)
-target_compile_options(mbus_master_read_tests PRIVATE -Wall -Wextra -Werror)
+mbus_test_warnings(mbus_master_read_tests)
 
 add_test(NAME mbus_master_read_tests COMMAND mbus_master_read_tests)
 
@@ -12,7 +21,7 @@ add_executable(mbus_bcd_tests
 )
 
 target_link_libraries(mbus_bcd_tests PRIVATE mbus_master)
-target_compile_options(mbus_bcd_tests PRIVATE -Wall -Wextra -Werror)
+mbus_test_warnings(mbus_bcd_tests)
 
 add_test(NAME mbus_bcd_tests COMMAND mbus_bcd_tests)
 
@@ -22,7 +31,7 @@ if(MBUS_MASTER_NT750)
     )
 
     target_link_libraries(mbus_power_readback_tests PRIVATE mbus_master)
-    target_compile_options(mbus_power_readback_tests PRIVATE -Wall -Wextra -Werror)
+    mbus_test_warnings(mbus_power_readback_tests)
 
     add_test(NAME mbus_power_readback_tests COMMAND mbus_power_readback_tests)
 endif()
