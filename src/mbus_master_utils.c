@@ -43,6 +43,7 @@ const char *mbus_master_result_to_str(mbus_master_res_t result) {
     case MBUS_MASTER_OK:                       return "OK";
     case MBUS_MASTER_ERR_E5_NOT_RECEIVED:      return "E5_NOT_RECEIVED";
     case MBUS_MASTER_ERR_SLAVE_NOT_RESPONDING: return "SLAVE_NOT_RESPONDING";
+    case MBUS_MASTER_ERR_FRAME_ERROR:          return "FRAME_ERROR";
     case MBUS_MASTER_ERR_INVALID_SLAVE_ID:     return "INVALID_SLAVE_ID";
     case MBUS_MASTER_ERR_INVALID_COMMAND:      return "INVALID_COMMAND";
     case MBUS_MASTER_ERR_NOT_INITIALIZED:      return "NOT_INITIALIZED";

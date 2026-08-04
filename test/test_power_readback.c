@@ -233,9 +233,13 @@ static void test_rejects_identity_and_power_record_faults(void)
 
     init_fixture(&ctx, rx, sizeof(rx));
     memset(&nt750, 0, sizeof(nt750));
+    /* Checksum bayti bozulunca cerceve hic parse edilemez.  Bu ARTIK
+     * SLAVE_NOT_RESPONDING degil FRAME_ERROR dondurur: "cihaz sustu" ile
+     * "cihaz konustu ama veri bozuk" sahada ayri tesihs gerektiriyor. */
     g_fixture.response[g_fixture.response_len - 2u] ^= 1u;
     assert(verified_set(&ctx, &nt750, MBUS_POWER_ON, &actual) ==
-           MBUS_MASTER_ERR_SLAVE_NOT_RESPONDING);
+           MBUS_MASTER_ERR_FRAME_ERROR);
+    assert(ctx.master.error.frame_error == 1u);
 }
 
 static void test_dife_record_preserves_original_dif_length(void)

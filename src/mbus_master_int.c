@@ -16,6 +16,16 @@ extern void mbus_master_add_as_char_to_buffer(mbus_master_buffer_t *buf, uint8_t
 static void mbus_master_parser_resync(mbus_lib_t *ctx) {
     mbus_master_buffer_t *rx = &ctx->master.receive_buffer;
 
+    /* Cerceve BASLAMISSA (ilk 0x68 gorulmus) ve burada resync ediliyorsa,
+     * hatta veri VARDI ama butunlugu bozuktu demektir — uzunluk uyusmazligi,
+     * ikinci start yanlis, checksum tutmadi ya da stop bayti eksik.
+     * Bunu isaretlemezsek ust katman bu durumu "slave hic cevap vermedi"
+     * ile ayni kefeye koyar; sahada iki ayri arizayi ayirmak imkansizlasir.
+     * WAIT_FIRST_START'ta gelen cop bayt icin isaret KOYULMAZ (yanlis pozitif). */
+    if (ctx->master.sub_state != MBUS_MASTER_SUB_STATE_WAIT_FIRST_START) {
+        ctx->master.error.frame_error = 1;
+    }
+
     rx->head = 0u;
     rx->tail = 0u;
     if (rx->data != NULL && rx->size > 0u) {

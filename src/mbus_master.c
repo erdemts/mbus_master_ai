@@ -132,9 +132,21 @@ mbus_master_res_t mbus_master_read(mbus_lib_t *ctx) {
     }
 
     if (ctx->master.state != MBUS_MASTER_STATE_SLAVE_RESPONSE_SUCCESS) {
+        /* Hatta cerceve GORULDU ama butunlugu bozuktu ise bunu ayri raporla.
+         * Aksi halde "cihaz sustu" ile ayni koda duser ve sahada teshis
+         * imkansizlasir (bkz. parser_resync). */
+        if (ctx->master.error.frame_error) {
+            return MBUS_MASTER_ERR_FRAME_ERROR;
+        }
         ctx->master.error.device_not_responding = 1;
         return MBUS_MASTER_ERR_SLAVE_NOT_RESPONDING;
     }
+
+    /* Okuma BASARILI ise bayrak silinir: yolda bozuk bir cerceve gorulup
+     * ardindan gecerlisi gelmis olabilir (resync ile kurtarma).  Kurtarilan
+     * okumanin temiz raporlanmasi mevcut sozlesmedir; frame_error yalnizca
+     * TERMINAL hatanin sebebini ayirt etmek icin vardir. */
+    ctx->master.error.frame_error = 0u;
 
     return MBUS_MASTER_OK;
 }
