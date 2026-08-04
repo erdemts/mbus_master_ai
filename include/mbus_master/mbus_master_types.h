@@ -92,6 +92,10 @@ typedef enum {
     MBUS_MASTER_ERR                      = -6,
     MBUS_MASTER_ERR_INVALID_READBACK     = -7,
     MBUS_MASTER_ERR_READBACK_MISMATCH    = -8,
+    /* Cerceve GELDI ama butunlugu bozuk (uzunluk/start/checksum/stop).
+     * "cihaz sustu"dan AYRI tutulur: sahada bu ikisinin karistirilmasi
+     * yanlis teshise ve yanlis alarm siniflandirmasina yol aciyordu. */
+    MBUS_MASTER_ERR_FRAME_ERROR          = -9,
 } mbus_master_res_t;
 
 typedef enum {
@@ -118,7 +122,8 @@ typedef union {
         unsigned ack_timeout             : 1;
         unsigned device_not_responding   : 1;
         unsigned invalid_slave_id        : 1;
-        unsigned reserved                : 24;
+        unsigned frame_error             : 1;   /* bozuk/yarim cerceve */
+        unsigned reserved                : 23;
     };
 } mbus_master_error_t;
 

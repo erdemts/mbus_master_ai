@@ -13,6 +13,7 @@ typedef struct {
     const uint8_t *response_prelude;
     size_t response_prelude_len;
     uint8_t prelude_resynced;
+    uint8_t suppress_valid_response;
     unsigned int send_count;
     unsigned int select_count;
     unsigned int read_count;
@@ -94,9 +95,11 @@ static size_t test_send(const void *data, size_t len) {
                           f->ctx.master._parser_msg_len == 0u &&
                           f->ctx.master._parser_checksum == 0u);
         }
-        (void)mbus_master_input_process(&f->ctx,
-                                        s_meter_response,
-                                        sizeof(s_meter_response));
+        if (!f->suppress_valid_response) {
+            (void)mbus_master_input_process(&f->ctx,
+                                            s_meter_response,
+                                            sizeof(s_meter_response));
+        }
     }
 
     return len;
@@ -205,6 +208,55 @@ static int run_read_case(const char *name,
     return 0;
 }
 
+/* TERMINAL hata ayrimi: hatta bozuk cerceve GORULDU mu, yoksa cihaz hic
+ * konusmadi mi?  Sahada bu ikisi ayni koda dusuyor ve teshis imkansizlasiyordu
+ * (30205471: sayac cop enerji alani + eski checksum gonderiyor, firmware
+ * "cihaz cevap vermiyor" diye raporluyordu). */
+static int run_terminal_case(const char *name,
+                             const uint8_t *response_prelude,
+                             size_t response_prelude_len,
+                             mbus_master_res_t expected,
+                             unsigned expect_frame_error_bit) {
+    fixture_t fixture;
+    const mbus_master_config_t config = {
+        .buf = {
+            .rx_data = fixture.rx_data,
+            .rx_data_size = sizeof(fixture.rx_data),
+        },
+        .port = &s_port,
+        .baudrate = MBUS_MASTER_CFG_UART_BAUDRATE,
+    };
+    mbus_master_res_t result;
+
+    memset(&fixture, 0, sizeof(fixture));
+    fixture.wait_for_select_ack = 1u;
+    fixture.response_prelude = response_prelude;
+    fixture.response_prelude_len = response_prelude_len;
+    fixture.suppress_valid_response = 1u;   /* gecerli cerceve HIC gelmez */
+    s_fixture = &fixture;
+
+    if (mbus_master_init(&fixture.ctx, &config) != MBUS_MASTER_OK) {
+        fprintf(stderr, "%s: init failed\n", name);
+        return 1;
+    }
+    fixture.ctx.master.mbus_id = TEST_METER_ID;
+    fixture.ctx.master.read_type = 0u;
+    result = mbus_master_read(&fixture.ctx);
+
+    if (result != expected) {
+        fprintf(stderr, "%s: beklenen=%d alinan=%d\n",
+                name, (int)expected, (int)result);
+        return 1;
+    }
+    if (fixture.ctx.master.error.frame_error != expect_frame_error_bit) {
+        fprintf(stderr, "%s: frame_error biti beklenen=%u alinan=%u\n",
+                name, expect_frame_error_bit,
+                (unsigned)fixture.ctx.master.error.frame_error);
+        return 1;
+    }
+    return 0;
+}
+
 int main(void) {
     int failed = 0;
 
@@ -223,11 +275,26 @@ int main(void) {
     failed += run_read_case("resync-undersized", 0u, 1u,
                             s_undersized_frame, sizeof(s_undersized_frame));
 
+    /* Terminal hata ayrimi (yeni): bozuk cerceve -> FRAME_ERROR,
+     * hic cevap yok -> SLAVE_NOT_RESPONDING.  Ikisi ayni koda DUSMEMELI. */
+    failed += run_terminal_case("terminal-bad-checksum",
+                                s_bad_checksum, sizeof(s_bad_checksum),
+                                MBUS_MASTER_ERR_FRAME_ERROR, 1u);
+    failed += run_terminal_case("terminal-bad-stop",
+                                s_bad_stop, sizeof(s_bad_stop),
+                                MBUS_MASTER_ERR_FRAME_ERROR, 1u);
+    failed += run_terminal_case("terminal-bad-second-len",
+                                s_bad_second_len, sizeof(s_bad_second_len),
+                                MBUS_MASTER_ERR_FRAME_ERROR, 1u);
+    failed += run_terminal_case("terminal-silence",
+                                NULL, 0u,
+                                MBUS_MASTER_ERR_SLAVE_NOT_RESPONDING, 0u);
+
     if (failed != 0) {
         fprintf(stderr, "%d M-Bus read regression case(s) failed\n", failed);
         return 1;
     }
 
-    puts("7/7 M-Bus read regression cases passed");
+    puts("11/11 M-Bus read regression cases passed");
     return 0;
 }
