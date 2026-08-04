@@ -80,7 +80,11 @@ mbus_master_res_t mbus_master_read(mbus_lib_t *ctx) {
         port->send(snd_nke, sizeof(snd_nke));
     }
 
-    port->delay_ms(MBUS_MASTER_CFG_COMMAND_SEND_DELAY);
+    /* SND_NKE sonrasi bekleme -> SND_NKE_TIMEOUT (Erdem karari 2026-08-04).
+     * Onceden COMMAND_SEND_DELAY kullaniliyordu; ayni degerde olduklari icin
+     * davranis aynidi ama SND_NKE beklemesini ayarlamak isteyen biri yanlislikla
+     * E5-sonrasi beklemeyi de degistiriyordu.  Artik ayri dugmeler. */
+    port->delay_ms(MBUS_MASTER_CFG_SND_NKE_TIMEOUT);
 
     /* Send select device */
     uint8_t ack_type = mbus_master_get_ack_type(&ctx->master);
@@ -228,6 +232,30 @@ mbus_master_res_t mbus_master_set(mbus_lib_t *ctx, mbus_t *nt750,
     mbus_master_reset_ctx(ctx);
     ctx->master.address_mode = MBUS_MASTER_SECONDARY_ADDRESS_MODE;
     ctx->master.state        = MBUS_MASTER_STATE_WAIT_E5;
+
+    /* --- SND_NKE ile slave'i normalize et (2026-08-04, Erdem onerisi) ---
+     *
+     * NEDEN: mbus_master_read() okuma yolunda SND_NKE -> bekleme -> SELECT
+     * dizisini uyguluyordu; bu SET yolunda ise SND_NKE HIC gonderilmiyordu.
+     * SND_NKE slave'in iletisim durumunu sifirlar (FCB senkronu dahil) ve onu
+     * komut almaya hazir hale getirir.  Yeni enerjilenmis bir CNV500 icin tam
+     * gereken sey budur; ustelik bu frame'in control bayti her seferinde SABIT
+     * 0x73 (SND_UD|FCB, FCV=1 FCB=1) gonderiliyor ve kodda FCB'yi toggle eden
+     * hicbir yer yok — SND_NKE bu senkronu bastan kurar.
+     *
+     * NEDEN snd_nke_network (0xFD): guc komutunun kendisi de
+     * MBUS_ADDRESS_NETWORK_LAYER (0xFD) kullaniyor (mbus_set_mbus_power),
+     * yani ayni adresleme duzlemi.  get_snd_nke_type() burada zaten 0
+     * (=SND_NKE_NETWORK) donerdi cunku reset_ctx sonrasi read_type 0'dir —
+     * ama bunu tesadufe birakmayip ACIKCA seciyoruz.
+     *
+     * SURE: MBUS_MASTER_CFG_SND_NKE_TIMEOUT.  Ayni sabit okuma yolunda da
+     * SND_NKE sonrasi kullanilir, yani iki yol tek dugmeye baglidir (bkz.
+     * mbus_master_read).  5 baytlik frame 2400 baud'da ~23 ms surer; bekleme
+     * frame suresi icin degil, slave'in ic durumunu toparlamasi icindir. */
+    port->send(snd_nke_network, sizeof(snd_nke_network));
+    port->delay_ms(MBUS_MASTER_CFG_SND_NKE_TIMEOUT);
+    ctx->master.state = MBUS_MASTER_STATE_WAIT_E5;   /* SND_NKE yanitsizdir */
 
     port->send(frame_buf, frame_len);
 
