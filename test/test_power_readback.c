@@ -28,6 +28,7 @@ typedef struct {
     mbus_lib_t *ctx;
     uint32_t tick;
     uint32_t send_count;
+    uint32_t snd_nke_count;
     uint8_t ack_set;
     uint8_t ack_select;
     uint8_t send_readback;
@@ -71,6 +72,13 @@ static size_t port_send(const void *data, size_t length)
 {
     const uint8_t *bytes = (const uint8_t *)data;
     ++g_fixture.send_count;
+    /* SND_NKE kisa cerceve: 10 40 FD 3D 16.  REQ_UD2 de 5 baytlik kisa cerceve
+     * ve 0x10 ile basladigi icin C alanina (0x40 = SND_NKE) bakmak SART.
+     * Ayri sayilir ki "SND_NKE gonderildi mi" regresyonu sadece toplam send
+     * sayisi degisikligiyle gizlenemesin. */
+    if (length == 5u && bytes[0] == 0x10u && bytes[1] == 0x40u) {
+        ++g_fixture.snd_nke_count;
+    }
     if (length > 20u && bytes[0] == 0x68u) {
         if (g_fixture.ack_set) {
             const uint8_t ack = MBUS_ACK;
@@ -147,13 +155,16 @@ static void test_verified_on_and_legacy_api(void)
     assert(verified_set(&ctx, &nt750, MBUS_POWER_ON, &actual) ==
            MBUS_MASTER_OK);
     assert(actual == MBUS_POWER_ON);
-    assert(g_fixture.send_count == 4u);
+    assert(g_fixture.send_count == 5u);
+    assert(g_fixture.snd_nke_count == 2u);
 
     g_fixture.send_count = 0u;
+    g_fixture.snd_nke_count = 0u;
     assert(nt750_set_mbus_power_status(
         &ctx, &nt750, 1020304u, 0x25CEu, 0x12345678u,
         MBUS_POWER_OFF) == MBUS_MASTER_OK);
-    assert(g_fixture.send_count == 1u);
+    assert(g_fixture.send_count == 2u);
+    assert(g_fixture.snd_nke_count == 1u);
 }
 
 static void test_verified_off_and_mismatch(void)
@@ -188,14 +199,16 @@ static void test_rejects_ack_only_transport_failures(void)
     g_fixture.ack_set = 0u;
     assert(verified_set(&ctx, &nt750, MBUS_POWER_ON, &actual) ==
            MBUS_MASTER_ERR_E5_NOT_RECEIVED);
-    assert(g_fixture.send_count == 1u);
+    assert(g_fixture.send_count == 2u);
+    assert(g_fixture.snd_nke_count == 1u);
 
     init_fixture(&ctx, rx, sizeof(rx));
     memset(&nt750, 0, sizeof(nt750));
     g_fixture.send_readback = 0u;
     assert(verified_set(&ctx, &nt750, MBUS_POWER_ON, &actual) ==
            MBUS_MASTER_ERR_SLAVE_NOT_RESPONDING);
-    assert(g_fixture.send_count == 4u);
+    assert(g_fixture.send_count == 5u);
+    assert(g_fixture.snd_nke_count == 2u);
 }
 
 static void test_rejects_identity_and_power_record_faults(void)
