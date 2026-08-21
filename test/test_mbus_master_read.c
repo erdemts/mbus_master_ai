@@ -257,6 +257,72 @@ static int run_terminal_case(const char *name,
     return 0;
 }
 
+/*
+ * Zamanlama sozlesmesi — SND_NKE sonrasi ve komut oncesi bekleme 1000 ms.
+ *
+ * Bu iki sabit 2026-08-04'te 500 -> 1000 ms yukseltildi (yavas/uzak sayaclarda
+ * timeout azalsin diye) ve 2026-08-21'de pin birlestirmesiyle DORT IN233
+ * firmware'ine birden gecti.  Deger dusurulurse okuma cevrimi hizlanir ama
+ * sahada sessiz timeout'lar geri gelir; bu yuzden degisiklik BILINCLI olmali.
+ *
+ * Test iki ayri seyi kilitler ve ikisi de gereklidir:
+ *   (1) Sabitlerin DEGERI — literal 1000 ile karsilastirilir.  Esik sabitin
+ *       kendisinden hesaplansaydi, sabiti degistiren kisi testi de otomatik
+ *       "duzeltmis" olurdu ve kapi hicbir sey yakalamazdi.
+ *   (2) Beklemenin GERCEKTEN yapildigi — sanal saat (test_delay_ms) uzerinden.
+ *       Sabit yerinde durup delay_ms cagrisi kaldirilirsa (1) gecerdi, (2) gecmez.
+ */
+static int run_timing_contract_case(void) {
+    fixture_t fixture;
+    const mbus_master_config_t config = {
+        .buf = {
+            .rx_data = fixture.rx_data,
+            .rx_data_size = sizeof(fixture.rx_data),
+        },
+        .port = &s_port,
+        .baudrate = MBUS_MASTER_CFG_UART_BAUDRATE,
+    };
+
+    if (MBUS_MASTER_CFG_SND_NKE_TIMEOUT != 1000u) {
+        fprintf(stderr,
+                "timing-contract: SND_NKE_TIMEOUT beklenen=1000 alinan=%u\n",
+                (unsigned)MBUS_MASTER_CFG_SND_NKE_TIMEOUT);
+        return 1;
+    }
+    if (MBUS_MASTER_CFG_COMMAND_SEND_DELAY != 1000u) {
+        fprintf(stderr,
+                "timing-contract: COMMAND_SEND_DELAY beklenen=1000 alinan=%u\n",
+                (unsigned)MBUS_MASTER_CFG_COMMAND_SEND_DELAY);
+        return 1;
+    }
+
+    memset(&fixture, 0, sizeof(fixture));
+    fixture.wait_for_select_ack = 1u;
+    s_fixture = &fixture;
+
+    if (mbus_master_init(&fixture.ctx, &config) != MBUS_MASTER_OK) {
+        fprintf(stderr, "timing-contract: init failed\n");
+        return 1;
+    }
+    fixture.ctx.master.mbus_id = TEST_METER_ID;
+    fixture.ctx.master.read_type = 0u;
+
+    if (mbus_master_read(&fixture.ctx) != MBUS_MASTER_OK) {
+        fprintf(stderr, "timing-contract: okuma basarisiz\n");
+        return 1;
+    }
+
+    /* Iki beklemenin ikisi de sanal saate yansimali (literal 2000). */
+    if (fixture.tick_ms < 2000u) {
+        fprintf(stderr,
+                "timing-contract: sanal saat beklenen>=2000 alinan=%u "
+                "(SND_NKE + komut beklemesi gerceklesmedi)\n",
+                (unsigned)fixture.tick_ms);
+        return 1;
+    }
+    return 0;
+}
+
 int main(void) {
     int failed = 0;
 
@@ -290,11 +356,13 @@ int main(void) {
                                 NULL, 0u,
                                 MBUS_MASTER_ERR_SLAVE_NOT_RESPONDING, 0u);
 
+    failed += run_timing_contract_case();
+
     if (failed != 0) {
         fprintf(stderr, "%d M-Bus read regression case(s) failed\n", failed);
         return 1;
     }
 
-    puts("11/11 M-Bus read regression cases passed");
+    puts("12/12 M-Bus read regression cases passed");
     return 0;
 }
