@@ -34,4 +34,13 @@ if(MBUS_MASTER_NT750)
     mbus_test_warnings(mbus_power_readback_tests)
 
     add_test(NAME mbus_power_readback_tests COMMAND mbus_power_readback_tests)
+
+    add_executable(mbus_bcd_encode_tests
+        test_mbus_bcd_encode.c
+    )
+
+    target_link_libraries(mbus_bcd_encode_tests PRIVATE mbus_master)
+    mbus_test_warnings(mbus_bcd_encode_tests)
+
+    add_test(NAME mbus_bcd_encode_tests COMMAND mbus_bcd_encode_tests)
 endif()

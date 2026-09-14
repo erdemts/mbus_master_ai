@@ -650,23 +650,26 @@ mbus_frame_pack(mbus_frame* frame, unsigned char* data, size_t data_size)
 int
 mbus_data_bcd_encode(unsigned char* bcd_data, size_t bcd_data_size, int value)
 {
-	int v0, v1, v2, x1, x2;
+	/* Unsigned magnitude: negating INT_MIN is defined here (abs() is not) and
+	 * the divisions stay unsigned, so Cortex-M0 no longer links the signed
+	 * division helper (__divsi3). Output is unchanged for every other value. */
+	unsigned int v0, v1, v2, x1, x2;
 	size_t i;
 
 	if (bcd_data && bcd_data_size)
 	{
-		v2 = abs(value);
+		v2 = (value < 0) ? (0u - (unsigned int)value) : (unsigned int)value;
 
 		for (i = 0; i < bcd_data_size; i++)
 		{
 			v0 = v2;
-			v1 = (int)(v0 / 10);
-			v2 = (int)(v1 / 10);
+			v1 = v0 / 10u;
+			v2 = v1 / 10u;
 
-			x1 = v0 - v1 * 10;
-			x2 = v1 - v2 * 10;
+			x1 = v0 - v1 * 10u;
+			x2 = v1 - v2 * 10u;
 
-			bcd_data[bcd_data_size - 1 - i] = (x2 << 4) | x1;
+			bcd_data[bcd_data_size - 1 - i] = (unsigned char)((x2 << 4) | x1);
 		}
 
 		if (value < 0)
