@@ -7,7 +7,7 @@ M-Bus (EN 13757) master protocol implementation for reading utility meters.
 - **Zero firmware dependency**: No `in223Gateway.h`, no `HARDWARE_TYPE` switches
 - **Port interface**: `mbus_master_port_t` with send, configure_uart, delay_ms, get_tick_ms
 - **Firmware-owned buffers**: RX data buffer provided via config
-- **Optional NT750**: MBUS converter module enabled via CMake flag
+- **Optional NT750**: MBUS converter module enabled via CMake flag. Its frame core (`mbus_aux` / `mbus_protocol` / `lwrb`) comes from the shared private repo `innoteknoloji/mbus-lib` as submodule `external/mbus-lib` (since 2.1.0)
 - **Works on M031 and M2354**: Single codebase, port handles UART differences
 
 ## RAM Usage
@@ -84,3 +84,15 @@ cmake -B build -G Ninja \
 For a native regression run, configure with `BUILD_TESTING=ON` and run CTest.
 The suite covers ACK/no-ACK reads plus malformed-frame-to-valid-frame resync at
 the second-length, second-start, checksum, stop, and undersized-frame boundaries.
+
+### NT750 core (submodule)
+
+The NT750 build compiles the shared M-Bus core from `external/mbus-lib` (private: `innoteknoloji/mbus-lib`). Clone with submodules and read access to that repo:
+
+```bash
+git clone --recurse-submodules https://github.com/erdemts/mbus_master_ai.git
+# or, in an existing checkout:
+git submodule update --init external/mbus-lib
+```
+
+`include/mbus_master/{mbus_aux,mbus_protocol,lwrb,commands}.h` are thin forwarding headers (relative include), so consumers keep a single `-I <repo>/include`. Change the core in mbus-lib and bump the submodule pin here. CI: NT750 jobs check out the submodule with secret `MBUS_LIB_PAT`.

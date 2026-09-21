@@ -1,3 +1,6 @@
+# NT750 isleri cekirdegi ozel submodule'den alir: innoteknoloji/mbus-lib (external/mbus-lib).
+# MBUS_LIB_PAT: yalniz mbus-lib Contents:Read-only ince ayarli anahtar (2026-09-21, ~1 yil).
+# Suresi dolunca NT750 isleri checkout'ta duser; takvimde tutulmali.
 name: Host tests
 
 on:
@@ -22,6 +25,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          token: ${{ secrets.MBUS_LIB_PAT }}
       - name: Configure NT750
         run: >-
           cmake -S . -B build -G Ninja
@@ -51,6 +57,9 @@ jobs:
       UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          token: ${{ secrets.MBUS_LIB_PAT }}
       - name: Configure NT750 with ASan and UBSan
         run: >-
           cmake -S . -B build-sanitized -G Ninja
@@ -82,6 +91,9 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          token: ${{ secrets.MBUS_LIB_PAT }}
       - name: Configure NT750 with MSVC
         run: >-
           cmake -S . -B build
